@@ -1,6 +1,7 @@
 //
 //  DYSettingsController.m —— 我们自己的简洁设置页（DY）
-//  6 个功能开关 + 详细（续火花选好友/时段、本地钻石数）
+//  用 DAI 的接口(DAIConfig/模块)，但页面完全自己写（不搬 DAI 的丑页面）。
+//  已补全：伪装的详细项、本地礼物的财富等级/榜一/进场横幅等。
 //
 #import "DYSettingsController.h"
 #import "DAIConfig.h"
@@ -38,11 +39,23 @@ static UIImage *DRIcon(NSString *n) {
 }
 
 static NSArray *DYSections(void) {
+    DAIConfig *c = [DAIConfig shared];
     return @[
         @{@"title": @"功能", @"footer": @"", @"rows": @[
-            DR(DRSwitch, @"伪装主页", @"他人主页封面「伪装」按钮，本机渲染", @"dai", @"jokerEnabled", @"", @"theatermasks"),
-            DR(DRSwitch, @"本地礼物（虚拟）", @"仅本机、不扣真钻", @"dai", @"liveLocalGiftEnabled", @"", @"gift"),
+            DR(DRSwitch, @"伪装主页", @"到他人主页点封面右上「伪装」按钮选目标", @"dai", @"jokerEnabled", @"", @"theatermasks"),
+            DR(DRSwitch, @"本地礼物（虚拟）", @"仅本机、零真钻", @"dai", @"liveLocalGiftEnabled", @"", @"gift"),
             DR(DRSwitch, @"打开抖音自动清理缓存", @"真实清理 App 缓存", @"sys", @"dyema.cacheOnLaunch", @"", @"externaldrive"),
+        ]},
+        @{@"title": @"伪装主页（详细）", @"footer": @"伪装仅本机渲染，不改服务器/对方账号。", @"rows": @[
+            DR(DRSwitch, @"重启自动还原", @"重启抖音后恢复真实主页", @"dai", @"jokerAutoRestoreOnRestart", @"", @"arrow.counterclockwise"),
+            DR(DRSwitch, @"下拉刷新还原", @"在「我」页下拉即恢复", @"dai", @"jokerPullRefreshRestore", @"", @"hand.draw"),
+        ]},
+        @{@"title": @"本地礼物（详细）", @"footer": @"全部仅本机显示，不扣真钻。", @"rows": @[
+            DR(DRAction, @"本地钻石数", [NSString stringWithFormat:@"%lld", c.liveLocalDiamondConfigured], @"", @"", @"giftdiamonds", @"number"),
+            DR(DRSwitch, @"自定义财富等级", @"礼物栏显示 Lv.1~75", @"dai", @"liveLocalWealthLevelEnabled", @"", @"crown"),
+            DR(DRAction, @"财富等级 (1-75)", [NSString stringWithFormat:@"Lv.%ld", (long)c.liveLocalWealthLevel], @"", @"", @"wealthlevel", @"crown.fill"),
+            DR(DRSwitch, @"榜一同步", @"在线观众榜榜一同源", @"dai", @"liveLocalSyncRankEnabled", @"", @"list.number"),
+            DR(DRSwitch, @"进场横幅", @"进入直播间展示横幅", @"dai", @"liveLocalEnterBannerEnabled", @"", @"rectangle.topthird.inset.filled"),
         ]},
         @{@"title": @"防误触（二次确认）", @"footer": @"", @"rows": @[
             DR(DRSwitch, @"关注二次确认", @"", @"dai", @"confirmFollowEnabled", @"", @"person.badge.plus"),
@@ -52,9 +65,6 @@ static NSArray *DYSections(void) {
         @{@"title": @"更新", @"footer": @"", @"rows": @[
             DR(DRSwitch, @"屏蔽版本更新", @"抖音版本更新检测", @"sys", @"dyema.blockUpdate", @"", @"app.badge"),
             DR(DRSwitch, @"禁止热更新下发", @"阻断 ABTest 下发", @"sys", @"dyema.blockABTest", @"", @"arrow.triangle.2.circlepath"),
-        ]},
-        @{@"title": @"详细", @"footer": @"", @"rows": @[
-            DR(DRAction, @"本地礼物：设置本地钻石数", @"自定义虚拟余额（仅本机）", @"", @"", @"giftdiamonds", @"number"),
         ]},
     ];
 }
@@ -112,15 +122,29 @@ static NSArray *DYSections(void) {
     if ([row[@"t"] integerValue] != DRAction) return;
     NSString *a = row[@"action"];
     if ([a isEqualToString:@"giftdiamonds"]) {
-        DAIConfig *cfg = [DAIConfig shared];
-        UIAlertController *ac = [UIAlertController alertControllerWithTitle:@"本地虚拟钻石" message:@"自定义本机显示的钻石余额（仅本机，不扣真钻）" preferredStyle:UIAlertControllerStyleAlert];
-        [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.keyboardType = UIKeyboardTypeNumberPad; tf.text = [NSString stringWithFormat:@"%lld", cfg.liveLocalDiamondConfigured]; }];
-        [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
-            long long v = [ac.textFields.firstObject.text longLongValue]; if (v < 0) v = 0;
-            cfg.liveLocalDiamondConfigured = v; cfg.liveLocalDiamondCurrent = v;
-        }]];
-        [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-        [self presentViewController:ac animated:YES completion:nil];
+        [self editNumberWithTitle:@"本地虚拟钻石" message:@"自定义本机显示的钻石余额（仅本机，不扣真钻）"
+                            value:[DAIConfig shared].liveLocalDiamondConfigured min:0 max:999999999 changed:^(long long v) {
+            [DAIConfig shared].liveLocalDiamondConfigured = v;
+            [DAIConfig shared].liveLocalDiamondCurrent = v;
+        }];
+    } else if ([a isEqualToString:@"wealthlevel"]) {
+        [self editNumberWithTitle:@"财富等级" message:@"1 ~ 75（本机礼物栏显示）"
+                            value:[DAIConfig shared].liveLocalWealthLevel min:1 max:75 changed:^(long long v) {
+            [DAIConfig shared].liveLocalWealthLevel = (NSInteger)v;
+        }];
     }
+}
+- (void)editNumberWithTitle:(NSString *)title message:(NSString *)msg value:(long long)value min:(long long)minv max:(long long)maxv changed:(void (^)(long long))changed {
+    UIAlertController *ac = [UIAlertController alertControllerWithTitle:title message:msg preferredStyle:UIAlertControllerStyleAlert];
+    [ac addTextFieldWithConfigurationHandler:^(UITextField *tf) { tf.keyboardType = UIKeyboardTypeNumberPad; tf.text = [NSString stringWithFormat:@"%lld", value]; }];
+    __weak typeof(self) weakSelf = self;
+    [ac addAction:[UIAlertAction actionWithTitle:@"保存" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *x) {
+        long long v = [ac.textFields.firstObject.text longLongValue];
+        if (v < minv) v = minv; if (v > maxv) v = maxv;
+        if (changed) changed(v);
+        [weakSelf.tableView reloadData];
+    }]];
+    [ac addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+    [self presentViewController:ac animated:YES completion:nil];
 }
 @end
