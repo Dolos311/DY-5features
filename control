@@ -1,0 +1,9 @@
+Package: com.yn.dyema
+Name: DY
+Version: 1.0.0
+Architecture: iphoneos-arm64
+Description: DYEma —— 以 DYYY 为底座的抖音增强（保留所需 DYYY 功能；补齐本地礼物/伪装/续火花/防误触）。
+Maintainer: YunnanEma
+Author: YunnanEma
+Section: Tweaks
+Depends: firmware (>= 14.0)
