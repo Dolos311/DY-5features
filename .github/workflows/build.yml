@@ -1,0 +1,44 @@
+name: Build DY-5features
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install toolchain (ldid / dpkg / xz)
+        run: |
+          brew update
+          brew install ldid xz
+          # dpkg 用于生成 deb
+          brew install dpkg || true
+
+      - name: Setup Theos + iOS SDK
+        run: |
+          export THEOS=$HOME/theos
+          git clone --recursive https://github.com/theos/theos.git "$THEOS"
+          # iOS SDK：recursive clone 已带 sdks 子模块；仅当缺失时再单独拉取
+          if [ ! -d "$THEOS/sdks" ]; then
+            git clone --depth 1 https://github.com/theos/sdks.git "$THEOS/sdks"
+          fi
+          echo "THEOS=$THEOS" >> $GITHUB_ENV
+          echo "$THEOS/bin" >> $GITHUB_PATH
+
+      - name: Build package
+        run: |
+          make clean package FINALPACKAGE=1
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: DY-5features-rootless
+          path: |
+            packages/*.deb
+            packages/*.dylib
+          if-no-files-found: warn
